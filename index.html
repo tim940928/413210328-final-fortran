@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fortran gaussj 求 4x4 矩陣反矩陣</title>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script>
+        MathJax = {
+            tex: {
+                inlineMath: [['$', '$'], ['\\(', '\\)']],
+                displayMath: [['$$', '$$'], ['\\[', '\\]']]
+            }
+        };
+    </script>
+    <style>
+        body {
+            font-family: "Microsoft JhengHei", "Noto Sans TC", Arial, sans-serif;
+            line-height: 1.7;
+            max-width: 960px;
+            margin: 30px auto;
+            padding: 20px;
+            background-color: #f8f9fa;
+            color: #333;
+        }
+        h1 {
+            color: #1a5276;
+            text-align: center;
+            border-bottom: 3px solid #1a5276;
+            padding-bottom: 10px;
+        }
+        h2 {
+            color: #2874a6;
+            border-left: 5px solid #2874a6;
+            padding-left: 12px;
+            margin-top: 35px;
+        }
+        .box {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.08);
+            margin: 20px 0;
+        }
+        pre {
+            background: #2d2d2d;
+            color: #f8f8f2;
+            padding: 16px;
+            border-radius: 6px;
+            overflow-x: auto;
+            font-family: Consolas, "Courier New", monospace;
+            font-size: 14px;
+            line-height: 1.45;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 15px 0;
+            background: white;
+        }
+        th, td {
+            border: 1px solid #ccc;
+            padding: 10px;
+            text-align: center;
+        }
+        th {
+            background-color: #2874a6;
+            color: white;
+        }
+        .highlight {
+            background-color: #fff3cd;
+            padding: 12px 16px;
+            border-left: 4px solid #ffc107;
+            margin: 15px 0;
+        }
+        footer {
+            text-align: center;
+            margin-top: 40px;
+            color: #7f8c8d;
+            font-size: 0.9em;
+        }
+    </style>
+</head>
+<body>
+    <h1>使用 Fortran gaussj 求 4×4 矩陣的反矩陣並驗算</h1>
+
+    <div class="box">
+        <h2>1. 題目與測試矩陣</h2>
+        <p>自行選定的 4×4 矩陣 \( A \)（非奇異）：</p>
+        $$
+        A = \begin{pmatrix}
+        2 & 1 & 1 & 0 \\
+        4 & 3 & 3 & 1 \\
+        8 & 7 & 9 & 5 \\
+        6 & 7 & 9 & 8
+        \end{pmatrix}
+        $$
+        <p>\( \det(A) \approx 8 \neq 0 \)，存在反矩陣。</p>
+    </div>
+
+    <div class="box">
+        <h2>2. Fortran 程式碼（gaussj 子程式）</h2>
+        <p>程式使用 Gauss-Jordan 消去法，將增廣矩陣 \( [A \mid I] \) 化簡為 \( [I \mid A^{-1}] \)。</p>
+        <pre><code>program main
+    implicit none
+    integer, parameter :: n = 4
+    real*8 :: a(n,n), ainv(n,n), check(n,n)
+
+    ! 測試矩陣
+    a(1,:) = (/ 2.0d0, 1.0d0, 1.0d0, 0.0d0 /)
+    a(2,:) = (/ 4.0d0, 3.0d0, 3.0d0, 1.0d0 /)
+    a(3,:) = (/ 8.0d0, 7.0d0, 9.0d0, 5.0d0 /)
+    a(4,:) = (/ 6.0d0, 7.0d0, 9.0d0, 8.0d0 /)
+
+    write(*,*) '===== 原始矩陣 A ====='
+    call print_matrix(a, n)
+
+    call gaussj(a, n, ainv)
+
+    write(*,*)
+    write(*,*) '===== 反矩陣 A^{-1} ====='
+    call print_matrix(ainv, n)
+
+    check = matmul(a, ainv)
+    write(*,*)
+    write(*,*) '===== 驗算：A * A^{-1} ====='
+    call print_matrix(check, n)
+
+contains
+
+    subroutine gaussj(a, n, ainv)
+        integer, intent(in)  :: n
+        real*8,  intent(in)  :: a(n,n)
+        real*8,  intent(out) :: ainv(n,n)
+        real*8 :: aug(n, 2*n)
+        real*8 :: pivot, factor
+        integer :: i, k
+
+        aug(:,1:n) = a
+        aug(:,n+1:2*n) = 0.0d0
+        do i = 1, n
+            aug(i, n+i) = 1.0d0
+        end do
+
+        do k = 1, n
+            pivot = aug(k, k)
+            if (abs(pivot) < 1.0d-12) stop 'Singular matrix'
+            aug(k, :) = aug(k, :) / pivot
+            do i = 1, n
+                if (i /= k) then
+                    factor = aug(i, k)
+                    aug(i, :) = aug(i, :) - factor * aug(k, :)
+                end if
+            end do
+        end do
+
+        ainv = aug(:, n+1:2*n)
+    end subroutine gaussj
+
+    subroutine print_matrix(m, n)
+        integer, intent(in) :: n
+        real*8,  intent(in) :: m(n,n)
+        integer :: i, j
+        do i = 1, n
+            write(*,'(4(F12.6,2X))') (m(i,j), j=1,n)
+        end do
+    end subroutine print_matrix
+
+end program main</code></pre>
+    </div>
+
+    <div class="box">
+        <h2>3. 執行結果與反矩陣</h2>
+        <p>程式輸出的反矩陣 \( A^{-1} \) 為：</p>
+        $$
+        A^{-1} = \begin{pmatrix}
+        2.25 & -0.75 & -0.25 & 0.25 \\
+        -3.00 & 2.50 & -0.50 & 0.00 \\
+        -0.50 & -1.00 & 1.00 & -0.50 \\
+        1.50 & -0.50 & -0.50 & 0.50
+        \end{pmatrix}
+        $$
+    </div>
+
+    <div class="box">
+        <h2>4. 驗算過程</h2>
+        <p>計算 \( A \times A^{-1} \)，結果應為單位矩陣 \( I \)：</p>
+        $$
+        A \times A^{-1} = \begin{pmatrix}
+        1 & 0 & 0 & 0 \\
+        0 & 1 & 0 & 0 \\
+        0 & 0 & 1 & 0 \\
+        0 & 0 & 0 & 1
+        \end{pmatrix}
+        $$
+        <div class="highlight">
+            <strong>驗算結論：</strong>乘積結果為單位矩陣（誤差在浮點精度範圍內），證明所求得的反矩陣正確。
+        </div>
+    </div>
+
+    <footer>
+        <p>Fortran gaussj 反矩陣求解示範｜2026年12月21日</p>
+    </footer>
+</body>
+</html>
